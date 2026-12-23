@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>VERDICT</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#FAFAF8;color:#242536;font:16px/1.5 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px 100px}
+.c{background:#fff;border-radius:22px;padding:18px;margin:12px 0;box-shadow:0 6px 24px #657fc41a}
+.l{background:linear-gradient(135deg,#EAE8F7,#DCEBFA)}small{color:#858595}
+input,select,textarea,button{font:inherit;width:100%;padding:13px;border-radius:14px;border:1px solid #EAE8F7;margin:5px 0;background:#fff;color:inherit}
+button{border:0;background:#657FC4;color:#fff;font-weight:600;transition:.15s}button:active{transform:scale(.97)}button.s{background:#EAE8F7;color:#242536}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;background:#ffffffee;backdrop-filter:blur(12px);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+nav button{background:none;color:#858595}nav button.on{background:#EAE8F7;color:#242536}
+.m{max-width:85%;padding:10px 14px;border-radius:18px;background:#fff;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.me{margin-left:auto;background:#DCEBFA}
+.big{font-size:28px;font-weight:700;text-align:center}
+#splash{position:fixed;inset:0;background:#FAFAF8;display:grid;place-content:center;text-align:center;z-index:9;animation:go .5s 1.6s forwards}
+@keyframes go{to{opacity:0;visibility:hidden}}@keyframes in{from{opacity:0;transform:scale(.8)}}#splash>*{animation:in 1s}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}
+</style></head><body>
+<div id="splash"><div><svg width="96" viewBox="0 0 100 100" fill="none" stroke-width="10" stroke-linecap="round"><path d="M18 22L50 80" stroke="#657FC4"/><path d="M82 22L50 80" stroke="#A99AE8"/><circle cx="50" cy="80" r="7" fill="#242536"/></svg><div class="big">VERDICT</div><small>Challenge ideas. Defend your thinking.</small></div></div>
+<main id="app"></main><nav id="nav" hidden></nav>
+<script>
+const $=s=>document.querySelector(s),app=$('#app'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const params=new URLSearchParams(location.search),sid=params.get('s');
+let me,timer,view=0,board,boardAt=0;
+async function post(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.error?.message||j?.error||j?.message||'Request failed');return j}
+const api=(op,x)=>post('/api',{op,...x});
+addEventListener('unhandledrejection',e=>alert(e.reason.message));
+const rank=r=>['Bronze','Silver','Gold','Platinum','Diamond','Master','Grandmaster'][Math.max(0,Math.min(6,Math.floor((r-900)/150)))];
+function leave(){view++;clearInterval(timer);timer=null}
+function auth(){leave();$('#nav').hidden=true;app.innerHTML=`<div class="c l big">VERDICT</div><div class="c"><input id="e" type="email" placeholder="Email"><input id="p" type="password" placeholder="Password (8+ characters)"><button id="in">Sign in</button><button class="s" id="up">Create account</button><button class="s" id="rs">Forgot password</button><div id="rb"></div></div>`;
+const v=()=>({email:$('#e').value.trim(),password:$('#p').value});
+$('#in').onclick=async()=>{await post('/api/auth/sign-in/email',v());start()};
+$('#up').onclick=async()=>{await post('/api/auth/sign-up/email',{...v(),name:v().email.split('@')[0]});start()};
+$('#rs').onclick=async()=>{const email=v().email;try{await post('/api/auth/email-otp/request-password-reset',{email})}catch{await post('/api/auth/forget-password/email-otp',{email})}
+$('#rb').innerHTML='<small>Enter the emailed code and a new password.</small><input id="otp" placeholder="Code" inputmode="numeric"><input id="np" type="password" placeholder="New password"><button id="sn">Reset password</button>';
+$('#sn').onclick=async()=>{await post('/api/auth/email-otp/reset-password',{email,otp:$('#otp').value.trim(),password:$('#np').value});alert('Password changed. Sign in.');auth()}}}
+async function start(){try{me=await api('me')}catch(e){if(e.message!='Sign in')alert(e.message);return auth()}nav('Home')}
+function nav(t){const searching=timer;leave();if(searching)api('cancel');$('#nav').hidden=false;$('#nav').innerHTML=['Home','Debate','Rankings','Profile'].map(n=>`<button class="${n==t?'on':''}" onclick="nav('${n}')">${n}</button>`).join('');({Home:home,Debate:find,Rankings:ranks,Profile:prof})[t]()}
+async function home(){const v=view;me=await api('me');const l=await api('home');if(v!=view)return;
+app.innerHTML=`<div class="c l"><small>Welcome back</small><div class="big">${esc(me.username)}</div><div style="text-align:center">${rank(me.rating)} · ${me.rating} pts</div></div><button onclick="nav('Debate')">⚡ Quick Match</button><h3>Your debates</h3>`+(l.map(d=>`<div class="c" onclick="room(${+d.id})"><b>${esc(d.topic)}</b><br><small>${d.status}${d.ranked?' · ranked':''}</small></div>`).join('')||'<small>No debates yet.</small>')}
+function find(){app.innerHTML=`<div class="c"><h2>Find an opponent</h2><select id="cat">${['Society','Technology','Education','Sports','Philosophy'].map(c=>`<option>${c}</option>`).join('')}</select><select id="rk"><option value="">Casual</option><option value="1">Ranked</option></select><button id="go">Find opponent</button></div>`;
+$('#go').onclick=()=>{const cat=$('#cat').value,ranked=!!$('#rk').value,v=view;app.innerHTML=`<div class="c l big">Searching the world…</div><button class="s" onclick="nav('Debate')">Cancel</button>`;
+let busy;const poll=async()=>{if(busy)return;busy=1;try{const r=await api('match',{cat,ranked});if(v==view&&r.id)room(r.id,true)}finally{busy=0}};timer=setInterval(poll,4000);poll()}}
+async function room(id,fresh){leave();const v=view;$('#nav').hidden=true;let{d,m:msgs}=await api('room',{id}),tried,busy;if(v!=view)return;
+const name=u=>u==d.a?d.an:d.bn,wait=t=>new Promise(r=>setTimeout(r,t));
+if(fresh){for(let i=0;i<14;i++){app.innerHTML=`<div class="c l big">🎲 Choosing sides<br>${esc(i%2?d.bn:d.an)}</div>`;await wait(100+i*12)}
+app.innerHTML=`<div class="c big">${esc(d.an)}<br><small>FOR</small><br>vs<br>${esc(d.bn)}<br><small>AGAINST</small></div>`;await wait(2500);if(v!=view)return}
+app.innerHTML=`<button class="s" onclick="nav('Home')">← Back</button><div class="c l"><b>${esc(d.topic)}</b><br><small>FOR ${esc(d.an)} · AGAINST ${esc(d.bn)}</small></div><div id="msgs"></div><div id="foot"></div>`;
+const list=()=>$('#msgs').innerHTML=msgs.map(m=>`<div class="m ${m.author==me.id?'me':''}"><small>#${m.id} ${esc(name(m.author))} · ${new Date(m.at).toLocaleString()}</small><br>${esc(m.body)}</div>`).join('');
+let shown;
+async function sync(){if(busy)return;busy=1;try{const r=await api('room',{id,after:msgs.at(-1)?.id});if(v!=view)return;d=r.d;if(r.m.length){msgs.push(...r.m);list()}foot();if(d.status=='done')clearInterval(timer)}finally{busy=0}}
+const act=async a=>{if(a=='forfeit'&&!confirm('Forfeit this debate?'))return;await api('act',{id,act:a});await sync()};
+async function judge(){try{await api('judge',{id});await sync()}catch(e){if($('#jm'))$('#jm').textContent=e.message}}
+function foot(){const f=$('#foot'),key=[d.status,d.end_by,d.share_a,d.share_b].join();if(key==shown)return;
+if(d.status=='active'){if(!$('#txt')){f.innerHTML=`<textarea id="txt" maxlength="1200" rows="3" placeholder="Your argument"></textarea><button id="send">Send</button><div id="end"></div><small>${Math.max(0,Math.round((new Date(d.deadline)-Date.now())/36e5))} hours left</small>`;
+$('#send').onclick=async()=>{const body=$('#txt').value.trim();if(!body)return;await api('send',{id,body});$('#txt').value='';await sync()}}
+$('#end').innerHTML=(!d.end_by?'<button class="s" data-a="end">End debate</button>':d.end_by==me.id?'<small>Waiting for your opponent to agree.</small>':'<button data-a="end">Agree to end and judge</button><button class="s" data-a="decline">Keep debating</button>')+'<button class="s" data-a="forfeit">Forfeit</button>'}
+else if(d.status!='done'){f.innerHTML=`<div class="c l big">⚖️ Analysing…</div><p id="jm"></p><button id="re">Retry judge</button>`;$('#re').onclick=judge;if(d.status=='judging'&&!tried){tried=1;judge()}}
+else{const x=d.verdict,mine=d.a==me.id?d.share_a:d.share_b,both=d.share_a&&d.share_b;
+f.innerHTML=`<div class="c l big">THE VERDICT<br>${d.winner?esc(name(d.winner))+' wins':esc(d.outcome)}${d.outcome=='forfeit'?' by forfeit':''}</div>`+(x?['a','b'].map(k=>`<div class="c"><b>${esc(name(d[k]))}</b>${Object.entries(x[k]||{}).map(([n,s])=>`<br>${esc(n)}: ${+s}/100`).join('')}<p>${esc(x['improve_'+k])}</p></div>`).join('')+`<div class="c"><p>${esc(x.why)}</p><p><b>Strongest:</b> ${esc(x.strongest)}</p><p><b>Weakest:</b> ${esc(x.weakest)}</p></div>`:'')+`<div class="c"><b>Share this chat</b><br><small>${both?'Anyone with the link can read it.':mine?'Waiting for your opponent to allow sharing.':'Both debaters must allow sharing.'}</small><button id="al">${mine?'Stop sharing':'Allow sharing'}</button>${both?'<button class="s" id="ln">Share link</button>':''}</div>`;
+$('#al').onclick=()=>act(mine?'unshare':'share');
+if(both)$('#ln').onclick=async()=>{const url=location.origin+'/?s='+d.share_id;try{if(navigator.share)await navigator.share({title:'VERDICT',url});else{await navigator.clipboard.writeText(url);alert('Link copied')}}catch(e){if(e.name!='AbortError')prompt('Copy this link',url)}}}
+f.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a));shown=key}
+list();foot();if(d.status!='done')timer=setInterval(()=>{if(!document.hidden)sync()},5000)}
+async function ranks(){const v=view;if(!board||Date.now()-boardAt>3e5){board=await api('ranks');boardAt=Date.now()}if(v!=view)return;
+app.innerHTML='<h2>Global rankings</h2>'+board.map((p,i)=>{const n=p.wins+p.losses+p.draws;return`<div class="c"><b>${i+1}. ${esc(p.username)}</b> · ${p.rating}<br><small>${esc(p.country)} ${rank(p.rating)} · ${n} ranked · ${n?Math.round(p.wins*100/n):0}% wins</small></div>`}).join('')}
+function prof(){app.innerHTML=`<div class="c"><h2>Profile</h2><input id="u" maxlength="20" value="${esc(me.username)}"><input id="co" maxlength="40" placeholder="Country" value="${esc(me.country)}"><button id="sv">Save</button><small>${me.wins} wins · ${me.losses} losses · ${me.draws} draws</small></div><button class="s" id="out">Sign out</button>`;
+$('#sv').onclick=async()=>{await api('save',{username:$('#u').value,country:$('#co').value});me=await api('me');alert('Saved')};$('#out').onclick=async()=>{await post('/api/auth/sign-out');me=null;auth()}}
+async function shared(){const{x}=await api('shared',{sid});
+app.innerHTML=(x?`<div class="c l"><b>${esc(x.topic)}</b><br><small>FOR ${esc(x.an)} · AGAINST ${esc(x.bn)}</small><div class="big">${x.winner?esc(x.winner)+' wins':esc(x.outcome)}</div></div>`+x.messages.map(m=>`<div class="m"><small>#${m.n} ${esc(m.by)}</small><br>${esc(m.body)}</div>`).join('')+(x.why?`<div class="c">${esc(x.why)}</div>`:''):'<div class="c">This debate is not shared.</div>')+'<button onclick="location.href=\'/\'">Open VERDICT</button>'}
+sid?shared():start();
+</script></body></html>
